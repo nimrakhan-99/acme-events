@@ -25,6 +25,14 @@ async def not_found_handler(request: Request, exc: services.NotFoundError):
     return JSONResponse(status_code=404, content={"detail": str(exc)})
 
 
+@app.exception_handler(services.ConflictError)
+async def conflict_handler(request: Request, exc: services.ConflictError):
+    """Turn a ConflictError from the service layer into an HTTP 409."""
+    return JSONResponse(status_code=409, content={"detail": str(exc)})
+
+
+# ---------------- Events ----------------
+
 @app.post(
     "/events",
     response_model=schemas.EventResponse,
@@ -64,3 +72,42 @@ def update_event(
 def delete_event(event_id: int, db: Session = Depends(get_db)):
     """Delete an event."""
     services.delete_event(db, event_id)
+
+
+# ---------------- Registrations ----------------
+
+@app.post(
+    "/events/{event_id}/registrations",
+    response_model=schemas.RegistrationResponse,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Registrations"],
+)
+def register_for_event(
+    event_id: int,
+    data: schemas.RegistrationCreate,
+    db: Session = Depends(get_db),
+):
+    """Register an employee for an event."""
+    return services.register_for_event(db, event_id, data)
+
+
+@app.get(
+    "/events/{event_id}/registrations",
+    response_model=list[schemas.RegistrationResponse],
+    tags=["Registrations"],
+)
+def list_registrations(event_id: int, db: Session = Depends(get_db)):
+    """View all registrations for an event."""
+    return services.list_registrations(db, event_id)
+
+
+@app.delete(
+    "/registrations/{registration_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Registrations"],
+)
+def cancel_registration(
+    registration_id: int, db: Session = Depends(get_db)
+):
+    """Cancel a registration."""
+    services.cancel_registration(db, registration_id)
