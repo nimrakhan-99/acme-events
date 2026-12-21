@@ -1,8 +1,8 @@
 
 """Pydantic schemas: validate requests and shape responses."""
-from datetime import date
+from datetime import date, datetime
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 
 class EventBase(BaseModel):
@@ -35,4 +35,31 @@ class EventResponse(EventBase):
     """Event data returned to the client (adds the database id)."""
 
     id: int
+    model_config = ConfigDict(from_attributes=True)
+
+
+class RegistrationCreate(BaseModel):
+    """Request body for POST /events/{id}/registrations."""
+
+    employee_name: str = Field(min_length=1, max_length=100)
+    employee_email: EmailStr
+
+    @field_validator("employee_name")
+    @classmethod
+    def name_not_blank(cls, value: str) -> str:
+        """Reject names that contain only spaces."""
+        if not value.strip():
+            raise ValueError("must not be empty")
+        return value.strip()
+
+
+class RegistrationResponse(BaseModel):
+    """Registration data returned to the client."""
+
+    id: int
+    event_id: int
+    employee_name: str
+    employee_email: EmailStr
+    registered_at: datetime
+
     model_config = ConfigDict(from_attributes=True)
