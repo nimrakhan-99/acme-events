@@ -1,6 +1,8 @@
 
 """Acme Corp Event Management API: application entry point."""
-from fastapi import Depends, FastAPI, Request, status
+from datetime import date
+
+from fastapi import Depends, FastAPI, Query, Request, status
 from fastapi.responses import JSONResponse
 from sqlalchemy.orm import Session
 
@@ -45,9 +47,17 @@ def create_event(data: schemas.EventCreate, db: Session = Depends(get_db)):
 
 
 @app.get("/events", response_model=list[schemas.EventResponse], tags=["Events"])
-def list_events(db: Session = Depends(get_db)):
-    """Retrieve all events."""
-    return services.list_events(db)
+def list_events(
+    skip: int = Query(0, ge=0, description="Number of records to skip"),
+    limit: int = Query(10, ge=1, le=100, description="Maximum records to return"),
+    title: str | None = Query(None, description="Search by title (partial match)"),
+    event_date: date | None = Query(
+        None, alias="date", description="Filter by date (YYYY-MM-DD)"
+    ),
+    db: Session = Depends(get_db),
+):
+    """Retrieve events with pagination, title search and date filter."""
+    return services.list_events(db, skip, limit, title, event_date)
 
 
 @app.get("/events/{event_id}", response_model=schemas.EventResponse, tags=["Events"])
@@ -96,9 +106,14 @@ def register_for_event(
     response_model=list[schemas.RegistrationResponse],
     tags=["Registrations"],
 )
-def list_registrations(event_id: int, db: Session = Depends(get_db)):
-    """View all registrations for an event."""
-    return services.list_registrations(db, event_id)
+def list_registrations(
+    event_id: int,
+    skip: int = Query(0, ge=0, description="Number of records to skip"),
+    limit: int = Query(10, ge=1, le=100, description="Maximum records to return"),
+    db: Session = Depends(get_db),
+):
+    """View registrations for an event, with pagination."""
+    return services.list_registrations(db, event_id, skip, limit)
 
 
 @app.delete(

@@ -1,5 +1,7 @@
 
 """Business logic and database operations."""
+from datetime import date
+
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -27,17 +29,34 @@ def create_event(db: Session, data: schemas.EventCreate) -> models.Event:
     return event
 
 
-def list_events(db: Session) -> list[models.Event]:
-    """Return all events ordered by date."""
-    query = select(models.Event).order_by(models.Event.event_date)
-    return list(db.scalars(query).all())
+def list_events(
+    db: Session,
+    skip: int = 0,
+    limit: int = 10,
+    title: str | None = None,
+    event_date: date | None = None,
+) -> list[models.Event]:
+    """Return events with optional title/date filters and pagination."""
+    query = select(models.Event)
+
+    if title:
+        query = query.where(models.Event.title.ilike(f"%{title}%"))
+
+    if event_date:
+        query = query.where(models.Event.event_date == event_date)
+
+    query = query.order_by(models.Event.event_date, models.Event.id)
+
+    return list(db.scalars(query.offset(skip).limit(limit)).all())
 
 
 def get_event(db: Session, event_id: int) -> models.Event:
     """Return one event, or raise NotFoundError if it does not exist."""
     event = db.get(models.Event, event_id)
+
     if event is None:
         raise NotFoundError(f"Event {event_id} not found")
+
     return event
 
 
@@ -82,12 +101,9 @@ def register_for_event(
     db: Session, event_id: int, data: schemas.RegistrationCreate
 ) -> models.Registration:
     """Register an employee for an event, enforcing the business rules."""
-
-    # Rule 1: The event must exist.
     event = get_event(db, event_id)
     email = data.employee_email.lower()
 
-    # Rule 2: The same employee cannot register twice.
     already_registered = db.scalar(
         select(models.Registration).where(
             models.Registration.event_id == event_id,
@@ -100,7 +116,6 @@ def register_for_event(
             "Employee is already registered for this event"
         )
 
-    # Rule 3: The event must not be full.
     if _count_registrations(db, event_id) >= event.max_capacity:
         raise ConflictError("Event has reached its maximum capacity")
 
@@ -115,7 +130,6 @@ def register_for_event(
     try:
         db.commit()
     except IntegrityError:
-        # The database unique constraint prevents simultaneous duplicates.
         db.rollback()
         raise ConflictError(
             "Employee is already registered for this event"
@@ -126,15 +140,20 @@ def register_for_event(
 
 
 def list_registrations(
-    db: Session, event_id: int
+    db: Session,
+    event_id: int,
+    skip: int = 0,
+    limit: int = 10,
 ) -> list[models.Registration]:
-    """Return all registrations for an event (404 if event is missing)."""
+    """Return one page of registrations for an event."""
     get_event(db, event_id)
 
     query = (
         select(models.Registration)
         .where(models.Registration.event_id == event_id)
         .order_by(models.Registration.id)
+        .offset(skip)
+        .limit(limit)
     )
 
     return list(db.scalars(query).all())
